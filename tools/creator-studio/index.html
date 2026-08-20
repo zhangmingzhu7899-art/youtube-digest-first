@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>口播选题工坊</title>
+    <style>
+      :root {
+        --bg: #f7f3ec;
+        --surface: #ffffff;
+        --surface-raised: #fbf8f2;
+        --border: #ece5d9;
+        --border-heavy: #ddd4c4;
+        --text: #2e2a24;
+        --text-secondary: #6b6258;
+        --text-muted: #a39a8d;
+        --accent: #c8674f;
+        --accent-hover: #b25742;
+        --accent-dim: rgba(200, 103, 79, 0.1);
+        --sage: #7c8b6f;
+        --sage-dim: rgba(124, 139, 111, 0.14);
+        --danger: #b25742;
+        --shadow-sm: 0 1px 3px rgba(90, 80, 60, 0.06);
+        --shadow-md: 0 4px 16px rgba(90, 80, 60, 0.1);
+        --r-sm: 8px;
+        --r-md: 12px;
+        --r-lg: 16px;
+        --r-pill: 999px;
+        --font: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+
+      body {
+        font-family: var(--font);
+        background: var(--bg);
+        color: var(--text);
+        font-size: 14px;
+        line-height: 1.6;
+        padding: 28px 16px 60px;
+      }
+
+      .wrap { max-width: 760px; margin: 0 auto; }
+
+      header { text-align: center; margin-bottom: 26px; }
+      header h1 { font-size: 26px; letter-spacing: -0.5px; }
+      header p { color: var(--text-secondary); margin-top: 6px; font-size: 13px; }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        padding: 20px 22px;
+        margin-bottom: 18px;
+        box-shadow: var(--shadow-sm);
+      }
+
+      .card h2 {
+        font-size: 15px;
+        margin-bottom: 14px;
+        color: var(--accent);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .field { margin-bottom: 12px; }
+      .field:last-child { margin-bottom: 0; }
+
+      label {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-bottom: 5px;
+      }
+
+      input[type="text"],
+      input[type="password"],
+      select,
+      textarea {
+        width: 100%;
+        font-family: var(--font);
+        font-size: 13.5px;
+        color: var(--text);
+        background: var(--surface-raised);
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+        padding: 9px 12px;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease;
+      }
+
+      input:focus, select:focus, textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-dim);
+      }
+
+      textarea { resize: vertical; min-height: 64px; line-height: 1.55; }
+
+      .row { display: flex; gap: 10px; }
+      .row .field { flex: 1; }
+      @media (max-width: 560px) { .row { flex-direction: column; gap: 0; } }
+
+      .hint { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+
+      .key-line { display: flex; gap: 8px; align-items: flex-start; }
+      .key-line input { flex: 1; }
+      .key-line button {
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+
+      button {
+        font-family: var(--font);
+        font-weight: 600;
+        font-size: 13px;
+        padding: 9px 18px;
+        border-radius: var(--r-pill);
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-secondary);
+        cursor: pointer;
+        transition: all 0.18s ease;
+      }
+      button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+      button.primary {
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        box-shadow: 0 2px 8px rgba(200, 103, 79, 0.3);
+      }
+      button.primary:hover:not(:disabled) { background: var(--accent-hover); color: #fff; }
+
+      button.small { font-size: 11.5px; padding: 5px 12px; }
+
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+
+      #status {
+        margin-top: 14px;
+        font-size: 12.5px;
+        color: var(--text-secondary);
+        background: var(--sage-dim);
+        border-radius: var(--r-sm);
+        padding: 9px 12px;
+        display: none;
+      }
+      #status.error { background: var(--accent-dim); color: var(--danger); }
+      #status.loading { background: var(--sage-dim); color: var(--sage); }
+
+      .result-block { margin-bottom: 26px; }
+      .result-block:last-child { margin-bottom: 0; }
+
+      .result-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+      .result-head h3 { font-size: 14px; color: var(--text); }
+
+      .topic-item {
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        padding: 12px 14px;
+        margin-bottom: 9px;
+        background: var(--surface-raised);
+      }
+      .topic-item .topic-title { font-weight: 600; font-size: 13.5px; color: var(--text); }
+      .topic-item .topic-hook { font-size: 12.5px; color: var(--accent); margin-top: 2px; }
+      .topic-item .topic-angle { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+      .topic-item .topic-copy { margin-top: 8px; }
+
+      .script-item {
+        border-left: 4px solid var(--accent);
+        border-radius: var(--r-md);
+        padding: 14px 16px;
+        margin-bottom: 12px;
+        background: var(--surface-raised);
+      }
+      .script-item h4 { font-size: 14px; margin-bottom: 6px; }
+      .script-item .script-full {
+        font-size: 13px;
+        line-height: 1.75;
+        color: var(--text);
+        white-space: pre-wrap;
+        margin-bottom: 10px;
+      }
+      .script-item .script-struct {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-bottom: 8px;
+      }
+      .script-item .script-cta { font-size: 12px; color: var(--sage); margin-bottom: 10px; }
+
+      .title-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+      .title-chip {
+        background: var(--sage-dim);
+        color: var(--text);
+        border: none;
+        border-radius: var(--r-pill);
+        padding: 7px 14px;
+        font-size: 12.5px;
+      }
+      .title-chip:hover { background: var(--sage); color: #fff; }
+
+      .empty { color: var(--text-muted); text-align: center; padding: 30px 10px; font-size: 13px; }
+
+      footer { text-align: center; color: var(--text-muted); font-size: 11.5px; margin-top: 10px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>🎬 口播选题工坊</h1>
+        <p>输入你的赛道 → 一键生成选题、口播稿和封面标题（Powered by DeepSeek）</p>
+      </header>
+
+      <!-- 设置 -->
+      <section class="card">
+        <h2>🔑 第一步：填你的 DeepSeek API Key</h2>
+        <div class="key-line">
+          <input
+            type="password"
+            id="apiKey"
+            placeholder="在此粘贴你的 DeepSeek API Key"
+            autocomplete="off"
+          />
+          <button type="button" id="showKeyBtn" class="small">显示</button>
+        </div>
+        <div class="hint">
+          Key 只保存在你自己浏览器的本地存储里，请求经由你电脑上的本地服务器转发给
+          api.deepseek.com，不会上传到任何第三方。没有 Key 可以到
+          platform.deepseek.com 创建。
+        </div>
+      </section>
+
+      <!-- 生成 -->
+      <section class="card">
+        <h2>✍️ 第二步：告诉它你是谁、给谁看</h2>
+        <div class="row">
+          <div class="field">
+            <label for="niche">你的赛道</label>
+            <input type="text" id="niche" value="英语教育" />
+          </div>
+          <div class="field">
+            <label for="audience">目标受众</label>
+            <input type="text" id="audience" value="西安小学/初中生家长" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="format">视频形式</label>
+            <input type="text" id="format" value="真人出镜口播" />
+          </div>
+          <div class="field">
+            <label for="style">风格</label>
+            <input type="text" id="style" value="亲切、专业、像邻家英语老师" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="hotspots">地区热点 / 关键词（逗号分隔）</label>
+          <input type="text" id="hotspots" value="西安小升初、中考英语、新课标教材、英语启蒙" />
+          <div class="hint">比如当地考试政策、家长圈的流行话题，AI 会结合它们出题。</div>
+        </div>
+        <div class="field">
+          <label for="count">每次生成多少个选题</label>
+          <select id="count">
+            <option value="10">10 个</option>
+            <option value="20" selected>20 个</option>
+            <option value="30">30 个</option>
+          </select>
+        </div>
+        <div class="actions">
+          <button type="button" class="primary" id="genTopicsBtn">🎯 生成选题</button>
+          <button type="button" class="primary" id="genScriptsBtn">📝 生成口播稿（3 段）</button>
+          <button type="button" id="genAllBtn">✨ 一键生成全部</button>
+        </div>
+        <div id="status"></div>
+      </section>
+
+      <!-- 结果 -->
+      <section class="card">
+        <h2>📋 第三步：你的成果</h2>
+        <div id="result">
+          <div class="empty">点击上方按钮开始生成。结果会显示在这里，每条都可以单独复制。</div>
+        </div>
+      </section>
+
+      <footer>
+        口播选题工坊 · 本地工具 · 数据只经你本机与 DeepSeek 之间传输
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        // ---------------- 状态 ----------------
+        var state = {
+          apiKey: "",
+          model: "deepseek-v4-flash",
+          topics: [],
+        };
+
+        function loadKey() {
+          try {
+            state.apiKey = localStorage.getItem("cs_api_key") || "";
+            document.getElementById("apiKey").value = state.apiKey;
+          } catch (e) {
+            /* localStorage 不可用时忽略 */
+          }
+        }
+
+        function saveKey() {
+          state.apiKey = document.getElementById("apiKey").value.trim();
+          try {
+            localStorage.setItem("cs_api_key", state.apiKey);
+          } catch (e) {
+            /* 忽略 */
+          }
+        }
+
+        // ---------------- 界面工具 ----------------
+        function $(id) { return document.getElementById(id); }
+
+        function setStatus(text, kind) {
+          var el = $("status");
+          el.textContent = text;
+          el.className = kind || "";
+          el.style.display = "block";
+        }
+
+        function clearStatus() {
+          $("status").style.display = "none";
+        }
+
+        function escapeHtml(text) {
+          var div = document.createElement("div");
+          div.textContent = text || "";
+          return div.innerHTML;
+        }
+
+        function copyText(text, btn) {
+          var original = btn.textContent;
+          function done(ok) {
+            btn.textContent = ok ? "✓ 已复制" : "复制失败，请手动选择";
+            setTimeout(function () { btn.textContent = original; }, 1600);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+          } else {
+            done(fallbackCopy(text));
+          }
+        }
+
+        function fallbackCopy(text) {
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            var ok = document.execCommand("copy");
+            document.body.removeChild(ta);
+            return ok;
+          } catch (e) {
+            return false;
+          }
+        }
+
+        function copyBtn(label) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "small";
+          btn.textContent = label || "⧉ 复制";
+          return btn;
+        }
+
+        // ---------------- DeepSeek 调用 ----------------
+        function buildSystemPrompt() {
+          var niche = $("niche").value.trim() || "英语教育";
+          var audience = $("audience").value.trim() || "小学生家长";
+          var format = $("format").value.trim() || "真人出镜口播";
+          var style = $("style").value.trim() || "亲切专业";
+          return [
+            "你是一位短视频策划专家，擅长【" + niche + "】赛道的真人出镜口播视频。",
+            "目标受众是【" + audience + "】，你要非常了解他们的焦虑、关心的话题和决策心理。",
+            "视频形式是【" + format + "】，文案要口语化、能对着镜头念出来。",
+            "整体风格：【" + style + "】。",
+            "你的回答必须只说简体中文，输出严格的 JSON（不要 markdown 代码块）。"
+          ].join("\n");
+        }
+
+        function buildUserBase() {
+          var hotspots = $("hotspots").value.trim();
+          var lines = [];
+          if (hotspots) lines.push("请重点结合这些地区热点/关键词：" + hotspots);
+          return lines.join("\n");
+        }
+
+        function callDeepSeek(userPrompt, temperature, maxTokens) {
+          var key = $("apiKey").value.trim();
+          if (!key) {
+            setStatus("请先在上方填写 DeepSeek API Key。", "error");
+            return Promise.reject(new Error("NO_KEY"));
+          }
+          saveKey();
+
+          var body = {
+            apiKey: key,
+            model: state.model,
+            temperature: temperature,
+            maxTokens: maxTokens,
+            messages: [
+              { role: "system", content: buildSystemPrompt() },
+              { role: "user", content: userPrompt },
+            ],
+          };
+
+          return fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (data) {
+              if (!res.ok) {
+                var message = (data.error && data.error.message) || ("请求失败（HTTP " + res.status + "）");
+                throw new Error(message);
+              }
+              var content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+              if (typeof content !== "string" || !content.trim()) {
+                throw new Error("DeepSeek 返回了空内容，请重试。");
+              }
+              return content;
+            });
+          });
+        }
+
+        // 容错解析：去掉代码块围栏、截取最外层 {}、清理尾逗号
+        function parseLooseJson(text) {
+          var cleaned = String(text || "").trim();
+          cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "");
+          var first = cleaned.indexOf("{");
+          var last = cleaned.lastIndexOf("}");
+          if (first !== -1 && last !== -1 && last > first) {
+            cleaned = cleaned.slice(first, last + 1);
+          }
+          try {
+            return JSON.parse(cleaned);
+          } catch (e) {
+            cleaned = cleaned.replace(/,(\s*[}\]])/g, "$1");
+            return JSON.parse(cleaned);
+          }
+        }
+
+        // ---------------- 生成逻辑 ----------------
+        function runTask(button, text, task) {
+          button.disabled = true;
+          var original = button.textContent;
+          button.textContent = text;
+          clearStatus();
+          return task()
+            .then(function () { setStatus("生成完成！", ""); })
+            .catch(function (error) {
+              if (error && error.message !== "NO_KEY") {
+                setStatus("出错了：" + error.message, "error");
+              }
+            })
+            .finally(function () {
+              button.disabled = false;
+              button.textContent = original;
+            });
+        }
+
+        function generateTopics() {
+          var count = $("count").value || "20";
+          var user = [
+            "请为我的口播视频生成 " + count + " 个选题。",
+            buildUserBase(),
+            "每个选题必须包含：",
+            '{"topics":[{"title":"吸引家长的标题","hook":"视频开头3秒的钩子台词（口语化，能直接念）","angle":"切入角度/爆点，为什么这条会有人看"}]}',
+            "要求：贴近真实家长焦虑，避免空泛，越具体越好；钩子要有冲击力但不能标题党到离谱。"
+          ].join("\n");
+          return callDeepSeek(user, 0.85, 4096).then(function (content) {
+            var parsed = parseLooseJson(content);
+            var topics = (parsed.topics || []).slice(0, 40);
+            if (!topics.length) throw new Error("没有解析到选题，请重试。");
+            state.topics = topics;
+            renderTopics(topics);
+          });
+        }
+
+        function renderTopics(topics) {
+          var result = $("result");
+          var block = document.createElement("div");
+          block.className = "result-block";
+          var head = document.createElement("div");
+          head.className = "result-head";
+          var h = document.createElement("h3");
+          h.textContent = "🎯 选题（" + topics.length + " 个）";
+          var copyAll = copyBtn("⧉ 复制全部选题");
+          copyAll.addEventListener("click", function () {
+            var text = topics.map(function (t, i) {
+              return (i + 1) + ". " + t.title + "（钩子：" + t.hook + "；角度：" + t.angle + "）";
+            }).join("\n");
+            copyText(text, copyAll);
+          });
+          head.appendChild(h);
+          head.appendChild(copyAll);
+          block.appendChild(head);
+
+          topics.forEach(function (topic, index) {
+            var item = document.createElement("div");
+            item.className = "topic-item";
+            var title = document.createElement("div");
+            title.className = "topic-title";
+            title.textContent = (index + 1) + ". " + (topic.title || "");
+            var hook = document.createElement("div");
+            hook.className = "topic-hook";
+            hook.textContent = "开场钩子：" + (topic.hook || "");
+            var angle = document.createElement("div");
+            angle.className = "topic-angle";
+            angle.textContent = "爆点角度：" + (topic.angle || "");
+            var copy = copyBtn("⧉ 复制这条");
+            copy.className = "small topic-copy";
+            copy.addEventListener("click", function () {
+              copyText("【" + topic.title + "】\n钩子：" + topic.hook + "\n角度：" + topic.angle, copy);
+            });
+            item.appendChild(title);
+            item.appendChild(hook);
+            item.appendChild(angle);
+            item.appendChild(copy);
+            block.appendChild(item);
+          });
+          result.innerHTML = "";
+          result.appendChild(block);
+        }
+
+        function generateScripts() {
+          var count = 3;
+          var topicsHint = "";
+          if (state.topics.length) {
+            topicsHint = "优先围绕这几个选题来写（从中挑最可能爆的）：\n" +
+              state.topics.slice(0, 5).map(function (t, i) { return (i + 1) + ". " + t.title; }).join("\n") + "\n";
+          }
+          var user = [
+            "请基于我的赛道，生成 " + count + " 段完整的真人出镜口播稿。",
+            topicsHint,
+            buildUserBase(),
+            "每段口播稿约 60 秒、300 字左右，结构固定为：",
+            "1. 前3秒钩子（一句话抓住家长，如“西安的家长先别划走！”）",
+            "2. 痛点共鸣（说出家长的焦虑，让他们觉得你懂他）",
+            "3. 干货（给出 2-3 个具体、可执行、讲人话的方法）",
+            "4. 行动号召（关注/评论/收藏的理由）",
+            '输出 JSON：{"scripts":[{"title":"这条的标题","hook":"钩子","structure":"钩子/痛点/干货/行动号召 四段要点","fullText":"完整口播稿（含所有部分，直接能念）"}]}',
+            "要求：口语化、短句、有节奏；干货要专业但不能说教；结尾自然引导关注。"
+          ].join("\n");
+          return callDeepSeek(user, 0.75, 6144).then(function (content) {
+            var parsed = parseLooseJson(content);
+            var scripts = (parsed.scripts || []).slice(0, 6);
+            if (!scripts.length) throw new Error("没有解析到口播稿，请重试。");
+            renderScripts(scripts);
+          });
+        }
+
+        function renderScripts(scripts) {
+          var result = $("result");
+          var block = document.createElement("div");
+          block.className = "result-block";
+          var head = document.createElement("div");
+          head.className = "result-head";
+          var h = document.createElement("h3");
+          h.textContent = "📝 口播稿（" + scripts.length + " 段）";
+          head.appendChild(h);
+          block.appendChild(head);
+
+          scripts.forEach(function (script, index) {
+            var item = document.createElement("div");
+            item.className = "script-item";
+            var title = document.createElement("h4");
+            title.textContent = (index + 1) + ". " + (script.title || "口播稿");
+            var struct = document.createElement("div");
+            struct.className = "script-struct";
+            struct.textContent = "结构：" + (script.structure || script.hook || "");
+            var full = document.createElement("div");
+            full.className = "script-full";
+            full.textContent = script.fullText || "";
+            var copy = copyBtn("⧉ 复制整段口播稿");
+            copy.addEventListener("click", function () {
+              copyText("【" + (script.title || "") + "】\n\n" + (script.fullText || ""), copy);
+            });
+            item.appendChild(title);
+            item.appendChild(struct);
+            item.appendChild(full);
+            item.appendChild(copy);
+            block.appendChild(item);
+          });
+          result.innerHTML = "";
+          result.appendChild(block);
+        }
+
+        function generateTitles() {
+          var user = [
+            "基于我的赛道，给我 6 个高点击率的视频封面标题（口播视频用，15 字以内，带情绪或悬念）。",
+            buildUserBase(),
+            '输出 JSON：{"titles":["标题1","标题2"]}',
+            "要求：有钩子、不夸张到违规，适合中老年家长也看得懂。"
+          ].join("\n");
+          return callDeepSeek(user, 0.85, 2048).then(function (content) {
+            var parsed = parseLooseJson(content);
+            var titles = (parsed.titles || []).slice(0, 10);
+            if (!titles.length) throw new Error("没有解析到标题，请重试。");
+            renderTitles(titles);
+          });
+        }
+
+        function renderTitles(titles) {
+          var result = $("result");
+          var block = document.createElement("div");
+          block.className = "result-block";
+          var head = document.createElement("div");
+          head.className = "result-head";
+          var h = document.createElement("h3");
+          h.textContent = "🖼️ 封面标题";
+          var copyAll = copyBtn("⧉ 复制全部标题");
+          copyAll.addEventListener("click", function () {
+            copyText(titles.map(function (t) { return t; }).join("\n"), copyAll);
+          });
+          head.appendChild(h);
+          head.appendChild(copyAll);
+          block.appendChild(head);
+
+          var chips = document.createElement("div");
+          chips.className = "title-chips";
+          titles.forEach(function (title) {
+            var chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "title-chip";
+            chip.textContent = title;
+            chip.addEventListener("click", function () { copyText(title, chip); });
+            chips.appendChild(chip);
+          });
+          block.appendChild(chips);
+          result.innerHTML = "";
+          result.appendChild(block);
+        }
+
+        function generateAll() {
+          var result = $("result");
+          result.innerHTML = '<div class="empty">正在依次生成：选题 → 口播稿 → 封面标题，请稍等（大约 20-40 秒）…</div>';
+          return generateTopics()
+            .then(function () { return generateScripts(); })
+            .then(function () { return generateTitles(); });
+        }
+
+        // ---------------- 事件绑定 ----------------
+        document.addEventListener("DOMContentLoaded", function () {
+          loadKey();
+
+          $("showKeyBtn").addEventListener("click", function () {
+            var input = $("apiKey");
+            var show = input.type === "password";
+            input.type = show ? "text" : "password";
+            this.textContent = show ? "隐藏" : "显示";
+          });
+
+          $("genTopicsBtn").addEventListener("click", function () {
+            runTask(this, "生成中…", generateTopics);
+          });
+          $("genScriptsBtn").addEventListener("click", function () {
+            runTask(this, "生成中…", generateScripts);
+          });
+          $("genAllBtn").addEventListener("click", function () {
+            runTask(this, "一键生成中（约 40 秒）…", generateAll);
+          });
+
+          // 失焦时记住 Key
+          $("apiKey").addEventListener("change", saveKey);
+        });
+      })();
+    </script>
+  </body>
+</html>
