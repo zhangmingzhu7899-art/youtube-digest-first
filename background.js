@@ -363,6 +363,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.action === "addVocabWord") {
+    handleAddVocabWord({
+      word: message.word,
+      exampleSentence: message.exampleSentence,
+      transcriptContext: message.transcriptContext,
+      videoId: message.videoId,
+      videoTitle: message.videoTitle,
+      videoUrl: message.videoUrl,
+      timestamp: message.timestamp,
+      timestampSeconds: message.timestampSeconds,
+    })
+      .then(sendResponse)
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (message.action === "getVocabWords") {
+    handleGetVocabWords()
+      .then(sendResponse)
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  if (message.action === "deleteVocabWord") {
+    handleDeleteVocabWord(message.wordId)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
   if (message.action === "getVideoInfo") {
     handleGetVideoInfo(message.tabId)
       .then(sendResponse)
@@ -1636,3 +1666,245 @@ globalThis.__YTD_TRANSLATION_TESTING__ = {
   normalizeTranslatedSegmentBatch,
   handleTranslateContent,
 };
+
+// ============================================================
+// VOCABULARY NOTEBOOK
+// ============================================================
+// The vocabulary notebook stores words/phrases the user collects while
+// watching videos, each with an AI-generated study card (phonetic,
+// Simplified Chinese definition, example translation). Data lives in
+// chrome.storage.local under "ytd_vocab" — same local-only philosophy
+// as notes, no telemetry.
+
+const VOCAB_STORAGE_KEY = "ytd_vocab";
+const VOCAB_MAX_ENTRIES = 1000;
+
+/**
+ * Reads all vocabulary entries from local storage, newest first.
+ * @returns {Promise<Array>}
+ */
+async function readVocabEntries() {
+  const result = await chrome.storage.local.get(VOCAB_STORAGE_KEY);
+  const entries = result[VOCAB_STORAGE_KEY];
+  return Array.isArray(entries) ? entries : [];
+}
+
+/**
+ * Persists vocabulary entries, keeping only the newest VOCAB_MAX_ENTRIES.
+ * @param {Array} entries
+ */
+async function writeVocabEntries(entries) {
+  const capped = entries.slice(0, VOCAB_MAX_ENTRIES);
+  await chrome.storage.local.set({ [VOCAB_STORAGE_KEY]: capped });
+}
+
+/**
+ * Appends a &t=<seconds>s anchor to a YouTube watch URL, if possible.
+ * @param {string} url - Source video URL.
+ * @param {number} seconds - Timestamp in seconds.
+ * @returns {string}
+ */
+function withTimestampAnchor(url, seconds) {
+  try {
+    const urlObj = new URL(url || "");
+    urlObj.searchParams.set("t", `${Number(seconds) || 0}s`);
+    return urlObj.toString();
+  } catch (e) {
+    return url || "";
+  }
+}
+
+/**
+ * Adds a word to the vocabulary notebook and generates its study card with
+ * the configured AI provider. The word is saved first (so nothing is lost if
+ * the AI call fails), then the card fields are filled in and persisted.
+ *
+ * @param {Object} input
+ * @param {string} input.word - The selected word or phrase.
+ * @param {string} [input.exampleSentence] - Transcript sentence containing it.
+ * @param {string} [input.transcriptContext] - Surrounding transcript context.
+ * @param {string} [input.videoId] - Source video ID.
+ * @param {string} [input.videoTitle] - Source video title.
+ * @param {string} [input.videoUrl] - Source video URL.
+ * @param {string} [input.timestamp] - Formatted timestamp (e.g. "12:34").
+ * @param {number} [input.timestampSeconds] - Timestamp in seconds.
+ * @returns {Promise<Object>} - { success, entry } or { success: false, error }
+ */
+async function handleAddVocabWord({
+  word,
+  exampleSentence,
+  transcriptContext,
+  videoId,
+  videoTitle,
+  videoUrl,
+  timestamp,
+  timestampSeconds,
+}) {
+  try {
+    const cleanWord = String(word || "").trim().slice(0, 200);
+    if (!cleanWord) {
+      return { success: false, error: "No word selected." };
+    }
+
+    const entries = await readVocabEntries();
+
+    // Deduplicate: if the same word from the same video already exists,
+    // return the existing entry instead of creating a duplicate.
+    const existingIndex = entries.findIndex(
+      (entry) =>
+        entry.word.toLowerCase() === cleanWord.toLowerCase() &&
+        entry.videoId === videoId,
+    );
+
+    if (existingIndex !== -1) {
+      return { success: true, entry: entries[existingIndex], duplicate: true };
+    }
+
+    const entry = {
+      id: `vocab_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      word: cleanWord,
+      phonetic: "",
+      definition: "",
+      example: String(exampleSentence || "").trim().slice(0, 1000),
+      exampleZh: "",
+      videoId: videoId || "",
+      videoTitle: String(videoTitle || "").slice(0, 500),
+      videoUrl: videoUrl || "",
+      timestampedUrl: withTimestampAnchor(videoUrl, timestampSeconds),
+      timestamp: String(timestamp || "").slice(0, 16),
+      timestampSeconds: Number(timestampSeconds) || 0,
+      createdAt: Date.now(),
+      aiStatus: "pending", // "pending" | "ready" | "error"
+    };
+
+    entries.unshift(entry);
+    await writeVocabEntries(entries);
+
+    // Fire the AI card generation; fill in place on success, mark error on failure.
+    void generateVocabCard(entry.id, cleanWord, exampleSentence, transcriptContext, videoTitle);
+
+    return { success: true, entry, duplicate: false };
+  } catch (error) {
+    console.error("[YouTube Digest] Add vocabulary word error:", error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Generates a study card for a vocabulary entry with the AI provider and
+ * persists the result back into storage. Runs in the background (fire and
+ * forget from the caller's perspective).
+ */
+async function generateVocabCard(
+  entryId,
+  word,
+  exampleSentence,
+  transcriptContext,
+  videoTitle,
+) {
+  try {
+    const settings = await getSettings();
+    if (!settings.aiApiKey) {
+      await markVocabEntryError(entryId, "AI key not configured");
+      return;
+    }
+
+    const variables = {
+      videoTitle: videoTitle || "Unknown",
+      selectedText: word,
+      exampleSentence: exampleSentence || "(no example)",
+      transcriptContext: transcriptContext || "None",
+    };
+    const systemPrompt = await loadPromptSection(
+      "vocab.md",
+      "System prompt",
+      variables,
+    );
+    const userPrompt = await loadPromptSection(
+      "vocab.md",
+      "User prompt",
+      variables,
+    );
+
+    const { text } = await requestAiCompletion({
+      maxTokens: 512,
+      temperature: 0.3,
+      responseFormat: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    });
+
+    const parsed = parseLooseJson(text);
+    const card = {
+      phonetic: String(parsed?.phonetic || "").trim().slice(0, 120),
+      definition: String(parsed?.definition || "").trim().slice(0, 500),
+      exampleZh: String(parsed?.exampleZh || "").trim().slice(0, 1000),
+    };
+
+    const entries = await readVocabEntries();
+    const index = entries.findIndex((entry) => entry.id === entryId);
+    if (index === -1) return; // Entry was deleted while generating
+
+    entries[index] = {
+      ...entries[index],
+      ...card,
+      aiStatus: "ready",
+    };
+    await writeVocabEntries(entries);
+  } catch (error) {
+    console.error("[YouTube Digest] Generate vocab card error:", error);
+    await markVocabEntryError(entryId, error.message || "AI generation failed");
+  }
+}
+
+/**
+ * Marks a vocabulary entry as failed, storing the error message for display.
+ */
+async function markVocabEntryError(entryId, message) {
+  try {
+    const entries = await readVocabEntries();
+    const index = entries.findIndex((entry) => entry.id === entryId);
+    if (index === -1) return;
+    entries[index] = {
+      ...entries[index],
+      aiStatus: "error",
+      aiError: String(message || "AI generation failed").slice(0, 300),
+    };
+    await writeVocabEntries(entries);
+  } catch (e) {
+    console.error("[YouTube Digest] Mark vocab error:", e);
+  }
+}
+
+/**
+ * Returns all vocabulary entries, newest first.
+ * @returns {Promise<Object>} - { success, words }
+ */
+async function handleGetVocabWords() {
+  try {
+    const entries = await readVocabEntries();
+    return { success: true, words: entries };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Deletes a vocabulary entry by ID.
+ * @returns {Promise<Object>} - { success: true } or { success: false, error }
+ */
+async function handleDeleteVocabWord(wordId) {
+  try {
+    const entries = await readVocabEntries();
+    const filtered = entries.filter((entry) => entry.id !== wordId);
+    if (filtered.length === entries.length) {
+      return { success: true, deleted: false };
+    }
+    await writeVocabEntries(filtered);
+    return { success: true, deleted: true };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}

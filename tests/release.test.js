@@ -249,6 +249,7 @@ test("published prompt files contain runtime sections", () => {
       "Chinese rules",
       "Transcript batch translation",
     ],
+    "prompts/vocab.md": ["System prompt", "User prompt"],
   };
 
   for (const [file, sections] of Object.entries(expectedSections)) {

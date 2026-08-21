@@ -42,6 +42,7 @@ public_allowlist=(
   "prompts/explain.md"
   "prompts/note-cleanup.md"
   "prompts/translation.md"
+  "prompts/vocab.md"
   "README.md"
   "README.zh-CN.md"
   "PRIVACY.md"

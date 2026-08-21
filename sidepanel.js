@@ -408,6 +408,11 @@ function setupEventListeners() {
     setNotesFilter(true);
     loadNotes(null); // Load all notes
   });
+
+  // Vocabulary export
+  document
+    .getElementById("exportVocabBtn")
+    ?.addEventListener("click", exportVocabCsv);
 }
 
 function setNotesFilter(showAll) {
@@ -844,6 +849,7 @@ function renderTranscript() {
 
   // Group entries using smart sentence-boundary + time-guardrail logic
   const grouped = groupTranscriptEntries(currentTranscript);
+  window.__ytdSentenceGroups = grouped;
 
   grouped.forEach((group) => {
     const div = document.createElement("div");
@@ -975,6 +981,11 @@ function switchTab(tabName) {
   // Lazy-load LLM analysis when user switches to Overview tab
   if (tabName === "overview" && !currentAnalysis && !isAnalysisLoading) {
     triggerAnalysis();
+  }
+
+  // Load the vocabulary notebook when the user switches to it
+  if (tabName === "vocabulary") {
+    loadVocabWords();
   }
 }
 
@@ -1191,7 +1202,10 @@ function setupExplainFeature() {
   const tooltip = document.createElement("div");
   tooltip.id = "explainTooltip";
   tooltip.className = "explain-tooltip";
-  tooltip.innerHTML = `<button class="explain-btn">💡 Explain</button>`;
+  tooltip.innerHTML = `
+    <button class="explain-btn">💡 Explain</button>
+    <button class="vocab-btn">📚 Vocabulary</button>
+  `;
   tooltip.style.display = "none";
   document.body.appendChild(tooltip);
 
@@ -1251,6 +1265,18 @@ function setupExplainFeature() {
 
       tooltip.style.display = "none";
       await showExplanation(selectedText);
+    });
+
+  // Handle add-to-vocabulary button click
+  tooltip
+    .querySelector(".vocab-btn")
+    .addEventListener("click", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!selectedText) return;
+
+      tooltip.style.display = "none";
+      await addSelectionToVocabulary(selectedText);
     });
 }
 
@@ -1649,6 +1675,7 @@ async function playbackTrackingTick() {
     if (!result.success || !result.response) return;
 
     const currentTime = result.response.currentTime || 0;
+    lastKnownPlaybackSeconds = currentTime;
     highlightActiveEntry(currentTime);
   } catch (error) {
     // Silently ignore — YouTube tab might be closed or navigated away
@@ -2083,3 +2110,403 @@ globalThis.__YTD_TRANSCRIPT_TESTING__ = {
   renderSubtitleInlineMarkup,
   renderTranscriptSegmentContent,
 };
+
+// ============================================================
+// VOCABULARY NOTEBOOK
+// ============================================================
+
+/**
+ * Saves the currently selected transcript text into the vocabulary notebook.
+ * The background worker persists the entry and generates an AI study card
+ * (phonetic, Chinese definition, example translation) asynchronously.
+ *
+ * @param {string} selectedText - The word or phrase the user selected.
+ */
+async function addSelectionToVocabulary(selectedText) {
+  const word = String(selectedText || "").trim();
+  if (!word) return;
+
+  // Best-effort: locate the transcript sentence containing the selection so
+  // the study card has a real example sentence.
+  const exampleSentence = findSentenceContaining(word);
+  const transcriptContext = getTranscriptContext(word);
+
+  const payload = {
+    action: "addVocabWord",
+    word,
+    exampleSentence,
+    transcriptContext,
+    videoId: currentVideoId,
+    videoTitle: currentVideoTitle || "",
+    videoUrl: currentVideoUrl || "",
+    timestamp: formatCurrentTimestamp(),
+    timestampSeconds: await getCurrentVideoTime(),
+  };
+
+  try {
+    const result = await chrome.runtime.sendMessage(payload);
+    if (result?.success) {
+      showVocabToast(result.duplicate ? "Already in vocabulary" : "Added to vocabulary ✓");
+      // Refresh the list if the Vocabulary tab is visible
+      if (isVocabularyTabActive()) loadVocabWords();
+    } else {
+      showVocabToast(`Failed: ${result?.error || "unknown error"}`, true);
+    }
+  } catch (error) {
+    console.error("[YouTube Digest Panel] Add vocabulary error:", error);
+    showVocabToast("Failed to add vocabulary", true);
+  }
+}
+
+/**
+ * Finds the transcript sentence containing the given text, using the
+ * sentence-aware transcript entries when available.
+ */
+function findSentenceContaining(text) {
+  if (!text) return "";
+  const needle = text.toLowerCase();
+
+  // Prefer the grouped sentence entries for a clean sentence boundary.
+  const groups = window.__ytdSentenceGroups || [];
+  for (const group of groups) {
+    const sentence = String(group.text || "").toLowerCase();
+    if (sentence.includes(needle)) return group.text;
+  }
+
+  // Fall back to plain-text search: return the whole line/sentence around it.
+  const fullText = currentTranscriptText || "";
+  const index = fullText.toLowerCase().indexOf(needle);
+  if (index === -1) return "";
+  const start = fullText.lastIndexOf(". ", index) + 2;
+  const end = fullText.indexOf(". ", index);
+  return fullText.slice(
+    start,
+    end === -1 ? fullText.length : end + 1,
+  ).trim();
+}
+
+/**
+ * Formats the current video time as MM:SS (or H:MM:SS for long videos).
+ */
+function formatCurrentTimestamp() {
+  const seconds = Math.floor(currentPlaybackSeconds() || 0);
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+    : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/**
+ * Tracks the panel's last-known video playback position. Updated by the
+ * playback tracker; falls back to 0 if the video hasn't started.
+ */
+let lastKnownPlaybackSeconds = 0;
+
+function currentPlaybackSeconds() {
+  return lastKnownPlaybackSeconds;
+}
+
+/**
+ * Reads the video's current playback position from the YouTube tab.
+ * @returns {Promise<number>} seconds, or 0 if unavailable.
+ */
+async function getCurrentVideoTime() {
+  try {
+    const result = await chrome.runtime.sendMessage({
+      action: "relayToContent",
+      payload: { action: "getCurrentTime" },
+    });
+    const seconds = Number(result?.response?.currentTime);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      lastKnownPlaybackSeconds = seconds;
+      return seconds;
+    }
+  } catch (error) {
+    // YouTube tab might be closed or navigated away — fall through.
+  }
+  return lastKnownPlaybackSeconds || 0;
+}
+
+function isVocabularyTabActive() {
+  return document
+    .querySelector('.tab[data-tab="vocabulary"]')
+    ?.classList.contains("active");
+}
+
+/**
+ * Shows a small transient toast inside the panel.
+ */
+function showVocabToast(message, isError = false) {
+  const existing = document.getElementById("vocabToast");
+  if (existing) existing.remove();
+
+  const toast = document.createElement("div");
+  toast.id = "vocabToast";
+  toast.textContent = message;
+  toast.style.cssText = `
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%);
+    z-index: 99999;
+    background: ${isError ? "#a33b2e" : "#2e2a24"};
+    color: white;
+    font-family: system-ui, sans-serif;
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 999px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    animation: fadeIn 0.18s ease;
+    max-width: 80%;
+    text-align: center;
+  `;
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 2200);
+}
+
+/**
+ * Loads and renders all vocabulary entries.
+ */
+async function loadVocabWords() {
+  try {
+    const result = await chrome.runtime.sendMessage({
+      action: "getVocabWords",
+    });
+    if (result.success) {
+      renderVocabWords(result.words || []);
+    }
+  } catch (error) {
+    console.error("[YouTube Digest Panel] Load vocabulary error:", error);
+  }
+}
+
+/**
+ * Renders the vocabulary list in the Vocabulary tab.
+ * @param {Array} words - Vocabulary entries, newest first.
+ */
+function renderVocabWords(words) {
+  const list = document.getElementById("vocabList");
+  const intro = document.getElementById("vocabIntro");
+  if (!list) return;
+
+  list.innerHTML = "";
+
+  if (!words || words.length === 0) {
+    intro.style.display = "block";
+    list.appendChild(emptyVocabMessage());
+    return;
+  }
+
+  intro.style.display = "none";
+
+  words.forEach((word) => {
+    list.appendChild(renderVocabItem(word));
+  });
+}
+
+function emptyVocabMessage() {
+  const empty = document.createElement("div");
+  empty.className = "vocab-empty";
+  empty.textContent =
+    "No words yet. Select a word or phrase in the transcript and click 📚 Vocabulary to save it here.";
+  return empty;
+}
+
+/**
+ * Builds a single vocabulary card element.
+ * @param {Object} word - A vocabulary entry.
+ * @returns {HTMLElement}
+ */
+function renderVocabItem(word) {
+  const el = document.createElement("div");
+  el.className = "vocab-item";
+
+  const statusText =
+    word.aiStatus === "ready"
+      ? ""
+      : word.aiStatus === "error"
+        ? "AI failed"
+        : "Generating…";
+
+  const metaParts = [];
+  if (word.videoTitle) metaParts.push(word.videoTitle);
+  if (word.timestamp) metaParts.push(word.timestamp);
+
+  el.innerHTML = `
+    <div class="vocab-header">
+      <span class="vocab-word">${escapeHtml(word.word)}</span>
+      ${
+        word.phonetic
+          ? `<span class="vocab-phonetic">${escapeHtml(word.phonetic)}</span>`
+          : ""
+      }
+      ${statusText ? `<span class="vocab-status">${escapeHtml(statusText)}</span>` : ""}
+      <button class="vocab-delete" data-id="${escapeHtml(word.id)}" title="Delete word" aria-label="Delete word">✕</button>
+    </div>
+    ${
+      word.definition
+        ? `<div class="vocab-definition">${escapeHtml(word.definition)}</div>`
+        : ""
+    }
+    ${
+      word.example || word.exampleZh
+        ? `<div class="vocab-example">
+             ${word.example ? `<span class="vocab-example-en">${escapeHtml(word.example)}</span>` : ""}
+             ${word.exampleZh ? `<span class="vocab-example-zh">${escapeHtml(word.exampleZh)}</span>` : ""}
+           </div>`
+        : ""
+    }
+    ${
+      word.aiStatus === "error" && word.aiError
+        ? `<div class="vocab-error">⚠ ${escapeHtml(word.aiError)}</div>`
+        : ""
+    }
+    <div class="vocab-actions-row">
+      <span class="vocab-meta">${escapeHtml(metaParts.join(" · "))}</span>
+      ${
+        word.timestampSeconds
+          ? `<button class="vocab-timestamp" data-seconds="${Number(word.timestampSeconds) || 0}">▶ ${escapeHtml(word.timestamp)}</button>`
+          : ""
+      }
+      <button class="note-action-btn vocab-copy">⧉ Copy</button>
+    </div>
+  `;
+
+  // Delete
+  el.querySelector(".vocab-delete").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    await deleteVocabWord(word.id);
+    loadVocabWords();
+  });
+
+  // Jump to the word's timestamp in the video
+  const timestampBtn = el.querySelector(".vocab-timestamp");
+  if (timestampBtn) {
+    timestampBtn.addEventListener("click", () => playVocabMoment(word));
+  }
+
+  // Copy the study card as text
+  el.querySelector(".vocab-copy").addEventListener("click", async () => {
+    try {
+      const cardText = [
+        word.word,
+        word.phonetic ? `/${word.phonetic.replace(/^\/|\/$/g, "")}/` : "",
+        word.definition,
+        word.example ? `EN: ${word.example}` : "",
+        word.exampleZh ? `ZH: ${word.exampleZh}` : "",
+        word.videoTitle ? `Video: ${word.videoTitle}` : "",
+        word.timestampedUrl || word.videoUrl || "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      await navigator.clipboard.writeText(cardText);
+      const btn = el.querySelector(".vocab-copy");
+      btn.textContent = "✓ Copied!";
+      setTimeout(() => {
+        btn.textContent = "⧉ Copy";
+      }, 2000);
+    } catch (err) {
+      console.error("Copy failed:", err);
+    }
+  });
+
+  return el;
+}
+
+/**
+ * Plays a vocabulary moment: seek in place if it's the current video,
+ * otherwise open the video at the timestamp in a new tab.
+ */
+function playVocabMoment(word) {
+  if (word.videoId && word.videoId === currentVideoId) {
+    seekTo(word.timestampSeconds);
+  } else {
+    const url = word.timestampedUrl || word.videoUrl || "";
+    if (url) chrome.tabs.create({ url });
+  }
+}
+
+/**
+ * Appends a &t=<seconds>s anchor to a YouTube watch URL.
+ */
+function addTimestampToUrl(url, seconds) {
+  try {
+    const urlObj = new URL(url);
+    urlObj.searchParams.set("t", `${seconds}s`);
+    return urlObj.toString();
+  } catch (e) {
+    return url;
+  }
+}
+
+/**
+ * Deletes a vocabulary entry by ID.
+ * @param {string} wordId
+ */
+async function deleteVocabWord(wordId) {
+  try {
+    await chrome.runtime.sendMessage({
+      action: "deleteVocabWord",
+      wordId,
+    });
+  } catch (error) {
+    console.error("[YouTube Digest Panel] Delete vocabulary error:", error);
+  }
+}
+
+/**
+ * Exports all vocabulary entries as a CSV file (UTF-8 BOM so Excel opens it
+ * with Chinese intact), structured for Anki import:
+ * Front (word + phonetic), Back (definition + example + translation).
+ */
+async function exportVocabCsv() {
+  try {
+    const result = await chrome.runtime.sendMessage({
+      action: "getVocabWords",
+    });
+    const words = result.success ? result.words || [] : [];
+
+    if (words.length === 0) {
+      showVocabToast("No words to export", true);
+      return;
+    }
+
+    const escapeCsv = (value) => {
+      const text = String(value ?? "");
+      return /[",\n]/.test(text)
+        ? `"${text.replace(/"/g, '""')}"`
+        : text;
+    };
+
+    const rows = [
+      ["Word", "Phonetic", "Definition", "Example (EN)", "Example (ZH)", "Video", "Timestamp", "URL"],
+      ...words.map((w) => [
+        w.word,
+        w.phonetic,
+        w.definition,
+        w.example,
+        w.exampleZh,
+        w.videoTitle,
+        w.timestamp,
+        w.timestampedUrl || w.videoUrl,
+      ]),
+    ];
+
+    const csv = "\uFEFF" + rows.map((row) => row.map(escapeCsv).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `youtube-digest-vocabulary-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (error) {
+    console.error("[YouTube Digest Panel] Export vocabulary error:", error);
+    showVocabToast("Export failed", true);
+  }
+}

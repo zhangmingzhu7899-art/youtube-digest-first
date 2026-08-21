@@ -1320,3 +1320,185 @@ body {
   color: var(--accent);
   background: var(--accent-dim);
 }
+
+/* ============================================================
+   VOCABULARY — wordbook cards + export
+   ============================================================ */
+.vocab-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.vocab-intro {
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  margin: 0 0 14px;
+  display: none;
+}
+
+.vocab-item {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 15px 16px;
+  margin-bottom: 11px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: all 0.18s ease;
+}
+
+.vocab-item:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.vocab-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.vocab-word {
+  font-family: var(--font-reading);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.vocab-phonetic {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.vocab-status {
+  margin-left: auto;
+  font-family: var(--font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.vocab-delete {
+  font-family: var(--font-body);
+  font-size: 14px;
+  background: none;
+  border: none;
+  border-radius: var(--r-pill);
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px 8px;
+  transition: all 0.18s ease;
+}
+
+.vocab-delete:hover {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.vocab-definition {
+  font-family: var(--font-reading);
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+
+.vocab-example {
+  font-family: var(--font-reading);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  border-left: 3px solid var(--border-heavy);
+  padding-left: 12px;
+  margin-bottom: 10px;
+}
+
+.vocab-example .vocab-example-en {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.vocab-example .vocab-example-zh {
+  display: block;
+  color: var(--text-muted);
+}
+
+.vocab-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vocab-meta {
+  font-family: var(--font-body);
+  font-size: 11px;
+  color: var(--text-muted);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vocab-timestamp {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--accent);
+  background: var(--accent-dim);
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.vocab-timestamp:hover {
+  background: var(--accent);
+  color: white;
+}
+
+.vocab-error {
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  color: var(--accent);
+  margin-top: 8px;
+}
+
+.vocab-empty {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 28px 16px;
+  border: 1px dashed var(--border-heavy);
+  border-radius: var(--r-md);
+}
+
+/* The "Vocabulary" action button inside the selection tooltip sits next to
+   the existing Explain button. */
+.vocab-btn {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: 0.2px;
+  padding: 9px 16px;
+  background: var(--text);
+  color: white;
+  border: none;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(46, 42, 36, 0.35);
+  transition: all 0.18s ease;
+  margin-left: 6px;
+}
+
+.vocab-btn:hover {
+  background: var(--accent);
+  transform: scale(1.05);
+}

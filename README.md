@@ -95,6 +95,7 @@ Keys and settings are stored in Chrome's local extension storage on your device.
 4. Open **Overview** when you want AI-generated chapters and key quotes.
 5. Select transcript text when you want an AI explanation.
 6. Save a note from the player or a key quote, then revisit it from **Notes**.
+7. Select a word or phrase and click **📚 Vocabulary** to save it to your wordbook, then review it from the **Vocabulary** tab. Each entry gets an AI study card (IPA phonetic, Simplified Chinese definition, and an example translation). Use **Export CSV** to move your words into Anki or another study tool.
 
 ## What works today
 
@@ -103,6 +104,7 @@ Keys and settings are stored in Chrome's local extension storage on your device.
 - Native subtitle tracks returned by Supadata. YouTube Digest prefers English when available, but may show another native language.
 - Original, Simplified Chinese, and aligned bilingual transcript views.
 - AI overviews, selected-text explanations, translation, and automatic note polishing.
+- A local vocabulary notebook: save words from the transcript, get AI study cards, jump back to the moment they appeared, and export to CSV.
 - Local notes and a local cache for recent transcript and digest results.
 - DeepSeek V4 Flash for all published AI features. Other providers require a local code adaptation and are not supported by this published version.
 
@@ -148,7 +150,6 @@ YouTube Digest uses plain HTML, CSS, and JavaScript with no build step, so it is
 
 - Add more translation languages and let each person choose a learning language.
 - Create customized summary templates for lectures, interviews, tutorials, reviews, or research talks.
-- Build a vocabulary notebook that saves a word, its sentence, meaning, and video timestamp.
 - Export notes and vocabulary to Markdown, CSV, Anki, or another study tool.
 - Add personal topic filters that highlight the chapters most relevant to a goal.
 - Add optional local-model support for a different privacy and cost tradeoff.
